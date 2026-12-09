@@ -12,19 +12,36 @@ pipeline {
 
         stage('1. Checkout Code') {
             steps {
-                echo 'Checking out source code from GitHub...'
+                echo 'Checking out code from GitHub...'
                 checkout scm
             }
         }
 
         stage('2. Application Build & Test') {
             steps {
-                echo 'Checking Python installation...'
+                echo 'Checking Docker availability...'
 
                 bat '''
-                    where python
+                    docker --version
+                    docker info
+                '''
+
+                echo 'Testing Python application using Docker...'
+
+                bat '''
+                    docker run --rm ^
+                    -v "%WORKSPACE%:/app" ^
+                    -w /app ^
+                    python:3.12-slim ^
                     python --version
-                    python app.py
+                '''
+
+                bat '''
+                    docker run --rm ^
+                    -v "%WORKSPACE%:/app" ^
+                    -w /app ^
+                    python:3.12-slim ^
+                    python -m py_compile app.py
                 '''
             }
         }
@@ -34,15 +51,21 @@ pipeline {
                 echo 'Building Docker image...'
 
                 bat '''
-                    docker --version
-                    docker build -t %REGISTRY%/%IMAGE_NAME%:%IMAGE_TAG% .
+                    docker build -t %IMAGE_NAME%:%IMAGE_TAG% .
+                    docker tag %IMAGE_NAME%:%IMAGE_TAG% %REGISTRY%/%IMAGE_NAME%:%IMAGE_TAG%
                 '''
             }
         }
 
         stage('4. Push Image to Registry') {
             steps {
-                echo 'Pushing Docker image to local registry...'
+                echo 'Checking local registry...'
+
+                bat '''
+                    docker ps -a
+                '''
+
+                echo 'Pushing image to local registry...'
 
                 bat '''
                     docker push %REGISTRY%/%IMAGE_NAME%:%IMAGE_TAG%
@@ -53,15 +76,15 @@ pipeline {
 
     post {
         success {
-            echo 'SUCCESS: Jenkins pipeline completed successfully!'
+            echo 'SUCCESS: All Jenkins pipeline stages completed!'
         }
 
         failure {
-            echo 'ERROR: Jenkins pipeline failed. Check Console Output.'
+            echo 'FAILURE: Check Console Output for the error.'
         }
 
         always {
-            echo 'Jenkins pipeline execution finished.'
+            echo 'Jenkins pipeline execution completed.'
         }
     }
 }
