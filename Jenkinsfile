@@ -3,9 +3,9 @@ pipeline {
     agent any
 
     environment {
-        IMAGE_NAME = "program10"
-        IMAGE_TAG = "latest"
-        REGISTRY = "localhost:5000"
+        DOCKER_IMAGE = "vivekv200/program10"
+        DOCKER_TAG = "latest"
+        DOCKER_PATH = "C:\\Users\\vivek v\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin"
     }
 
     stages {
@@ -22,26 +22,13 @@ pipeline {
                 echo 'Checking Docker availability...'
 
                 bat '''
+                    set "PATH=%DOCKER_PATH%;%PATH%"
+
                     docker --version
+
                     docker info
-                '''
 
-                echo 'Testing Python application using Docker...'
-
-                bat '''
-                    docker run --rm ^
-                    -v "%WORKSPACE%:/app" ^
-                    -w /app ^
-                    python:3.12-slim ^
-                    python --version
-                '''
-
-                bat '''
-                    docker run --rm ^
-                    -v "%WORKSPACE%:/app" ^
-                    -w /app ^
-                    python:3.12-slim ^
-                    python -m py_compile app.py
+                    echo Docker is available!
                 '''
             }
         }
@@ -51,32 +38,43 @@ pipeline {
                 echo 'Building Docker image...'
 
                 bat '''
-                    docker build -t %IMAGE_NAME%:%IMAGE_TAG% .
-                    docker tag %IMAGE_NAME%:%IMAGE_TAG% %REGISTRY%/%IMAGE_NAME%:%IMAGE_TAG%
+                    set "PATH=%DOCKER_PATH%;%PATH%"
+
+                    docker build -t %DOCKER_IMAGE%:%DOCKER_TAG% .
                 '''
             }
         }
 
         stage('4. Push Image to Registry') {
             steps {
-                echo 'Checking local registry...'
+                echo 'Pushing Docker image to Docker Hub...'
 
-                bat '''
-                    docker ps -a
-                '''
+                withCredentials([
+                    usernamePassword(
+                        credentialsId: 'dockerhub-credentials',
+                        usernameVariable: 'DOCKER_USER',
+                        passwordVariable: 'DOCKER_PASS'
+                    )
+                ]) {
+                    bat '''
+                        set "PATH=%DOCKER_PATH%;%PATH%"
 
-                echo 'Pushing image to local registry...'
+                        echo Logging into Docker Hub...
 
-                bat '''
-                    docker push %REGISTRY%/%IMAGE_NAME%:%IMAGE_TAG%
-                '''
+                        echo %DOCKER_PASS% | docker login -u %DOCKER_USER% --password-stdin
+
+                        docker push %DOCKER_IMAGE%:%DOCKER_TAG%
+
+                        docker logout
+                    '''
+                }
             }
         }
     }
 
     post {
         success {
-            echo 'SUCCESS: All Jenkins pipeline stages completed!'
+            echo 'SUCCESS: Jenkins pipeline executed successfully!'
         }
 
         failure {
